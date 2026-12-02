@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.4
+
+- Wrap darkbio-crypto v0.21.4
+- Link the overview diagram in the README with absolute URLs, so pub.dev shows it
+
 ## 0.21.3
 
 - Wrap darkbio-crypto v0.21.3
