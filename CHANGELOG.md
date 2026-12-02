@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.3
+
+- Wrap darkbio-crypto v0.21.3
+- Build with curve25519-dalek 5.1.0, which fixes RUSTSEC-2026-0620
+
 ## 0.21.2
 
 - Add light and dark variants of the overview diagram with automatic theme switching in the README
