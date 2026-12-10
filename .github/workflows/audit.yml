@@ -6,7 +6,8 @@ on:
   pull_request:
     branches: [ "main" ]
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "17 19 * * *"
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -17,20 +18,251 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # cargo audit only reads Cargo.lock, so fail if the lock file is stale
+      - name: Check that Cargo.lock matches the manifest
+        run: cargo metadata --locked --format-version 1 > /dev/null
+        working-directory: rust
+
+      - name: Setup Flutter with FVM
+        uses: kuhnroyal/flutter-fvm-config-action/setup@v3
+        with:
+          cache: true
+
+      - name: Check that pubspec.lock matches the manifest
+        run: flutter pub get --enforce-lockfile --no-example
+
       - name: Install cargo-audit
-        run: cargo install cargo-audit
+        run: cargo install --locked cargo-audit
 
       - name: Check Rust dependencies against the RustSec advisory database
-        run: cargo audit
         working-directory: rust
+        run: |
+          # Save the audit report and exit code without aborting on advisories
+          report="$RUNNER_TEMP/audit.json"
+          status=0
+          cargo audit --json > "$report" || status=$?
+
+          # Extract unique advisory IDs and check the report against the exit
+          # code so a broken run cannot pass as a clean audit
+          if ! advisories=$(jq -ces --argjson status "$status" '
+            select(length == 1) | .[0].vulnerabilities
+            | select((.list | type) == "array" and .count == (.list | length))
+            | select(.found == (.count > 0) and $status == (if .found then 1 else 0 end))
+            | [.list[].advisory.id]
+            | select(all(.[]; test("\\ARUSTSEC-[0-9]{4}-[0-9]{4}\\z")))
+            | unique
+          ' "$report"); then
+            echo "::error::cargo audit did not produce a valid report (exit $status)"
+            exit 1
+          fi
+
+          # Annotate vulnerabilities as errors and other findings (unmaintained,
+          # unsound, yanked) as warnings, then save the Rust IDs for merging
+          jq -r '
+            def escape: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
+            (.vulnerabilities.list[] |
+              "\(.advisory.id) \(.package.name) \(.package.version): \(.advisory.title)" | "::error::" + escape),
+            ((.warnings // {})[][] |
+              "\(.kind): \(.package.name) \(.package.version)" +
+              (if .advisory then " (\(.advisory.id): \(.advisory.title))" else "" end) | "::warning::" + escape)
+          ' "$report"
+          printf '%s\n' "$advisories" > "$RUNNER_TEMP/advisories.json"
 
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
           go-version: stable
 
+      - name: Install osv-scanner
+        run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
+
       - name: Check Dart dependencies against the OSV database
-        run: go run github.com/google/osv-scanner/v2/cmd/osv-scanner@latest scan --lockfile pubspec.lock
+        run: |
+          # Save the OSV report, error output and exit code without aborting
+          report="$RUNNER_TEMP/osv.json"
+          errors="$RUNNER_TEMP/osv.stderr"
+          status=0
+          osv-scanner scan --verbosity error --format json --lockfile pubspec.lock > "$report" 2> "$errors" || status=$?
+
+          # A scan that fails midway keeps the IDs it already found and still
+          # exits 1, so treat any error output as a broken run
+          if [[ -s "$errors" ]]; then
+            cat "$errors" >&2
+            exit 1
+          fi
+
+          # Extract unique advisory IDs and check the report against the exit
+          # code so a broken run cannot pass as a clean audit
+          if ! advisories=$(jq -ces --argjson status "$status" '
+            select(length == 1) | .[0].results | select(type == "array")
+            | select(all(.[]; .packages | type == "array" and length > 0 and
+                all(.[]; .vulnerabilities | type == "array" and length > 0)))
+            | [.[].packages[].vulnerabilities[].id]
+            | select(all(.[]; test("\\A[A-Za-z0-9][A-Za-z0-9._-]*\\z")))
+            | select($status == (if length > 0 then 1 else 0 end)) | unique
+          ' "$report"); then
+            echo "::error::osv-scanner did not produce a valid report (exit $status)"
+            exit 1
+          fi
+
+          # Annotate Dart vulnerabilities and merge the IDs into advisories.json
+          jq -r '
+            def escape: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
+            .results[].packages[] | .package as $pkg | .vulnerabilities[] |
+            "\(.id) \($pkg.name) \($pkg.version): \(.summary // .id)" | "::error::" + escape
+          ' "$report"
+          jq --argjson pub "$advisories" '(. + $pub) | unique' "$RUNNER_TEMP/advisories.json" > advisories.json
+
+      # Upload before failing so the advisory list is still recorded on failure
+      - name: Upload advisory IDs
+        uses: actions/upload-artifact@v7
+        with:
+          name: advisories
+          path: advisories.json
+          if-no-files-found: error
+
+      - name: Fail on advisories
+        run: jq -e 'length == 0' advisories.json > /dev/null
+
+  updates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Fail if Cargo.lock is stale, and keep its packages for the dry run
+      - name: Check that Cargo.lock matches the manifest
+        working-directory: rust
+        run: cargo metadata --locked --all-features --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json"
+
+      - name: Setup Flutter with FVM
+        uses: kuhnroyal/flutter-fvm-config-action/setup@v3
+        with:
+          cache: true
+
+      - name: Check that pubspec.lock matches the manifest
+        run: flutter pub get --enforce-lockfile --no-example
+
+      - name: List the changes cargo update would make
+        working-directory: rust
+        shell: bash # enables pipefail so pipeline failures stop the step
+        run: |
+          # Older Cargo versions silently ignore the waiting period in
+          # .cargo/config.toml and would report updates that are too recent
+          version=$(cargo --version)
+          if [[ ! $version =~ ^cargo\ 1\.([0-9]+)\. ]] || (( BASH_REMATCH[1] < 100 )); then
+            echo "::error::Cargo 1.100 or later is required (found $version)"
+            exit 1
+          fi
+
+          # Update only third-party registry crates so darkbio-* stays locked.
+          # Right after a release, Cargo would reject it as too recent.
+          plan="$RUNNER_TEMP/cargo-update"
+          jq -r '
+            .packages[] | select(.source | strings | test("^(registry|sparse)\\+"))
+            | select(.name | startswith("darkbio-") | not) | "-p", "\(.name)@\(.version)"
+          ' "$RUNNER_TEMP/cargo-metadata.json" | xargs -r cargo update --dry-run --color never 2>&1 | tee "$plan"
+
+          # Cargo prints "Updating" or "Downgrading" only when one version of a
+          # crate changes. When multiple versions change at once, Cargo prints
+          # "Removing" and "Adding" instead, so dry-run each removed version.
+          awk '$1 == "Adding" { added[$2] = 1 }
+               $1 == "Removing" { removed[$2 " " $3] = $2 }
+               END { for (pkg in removed) if (removed[pkg] in added) print pkg }' "$plan" |
+          while read -r name from; do
+            [[ $name != darkbio-* ]] || continue
+            cargo update --dry-run --color never -p "$name@${from#v}" 2>&1 | tee "$RUNNER_TEMP/package-update"
+            awk -v name="$name" -v from="$from" '$1 ~ /^(Updating|Downgrading)$/ && $2 == name && $3 == from' \
+              "$RUNNER_TEMP/package-update" >> "$plan"
+          done
+
+          # Convert each "Updating" or "Downgrading" line into an entry (Cargo
+          # downgrades yanked versions and versions within the waiting period).
+          # Skip darkbio-* crates, which are updated on release without waiting.
+          # Lines may end with a trailing note such as "(available: v2.0.0)".
+          pattern='^[[:space:]]*(Updating|Downgrading) ([^ ]+) v([^ ]+) -> v([^ ]+)( \(.*\))?$'
+          version_pattern='^[0-9][0-9A-Za-z.+_-]*$'
+          while IFS= read -r line; do
+            [[ $line =~ $pattern ]] || continue
+            name=${BASH_REMATCH[2]} from=${BASH_REMATCH[3]} to=${BASH_REMATCH[4]}
+            [[ $name != darkbio-* ]] || continue
+            if [[ ! $name =~ ^[0-9A-Za-z][0-9A-Za-z_-]{0,213}$ || ! $from =~ $version_pattern || ! $to =~ $version_pattern ]]; then
+              echo "::error::Unexpected update line from Cargo" >&2
+              exit 1
+            fi
+
+            # Look up the target version's publish time in the crates.io sparse
+            # index, where the path depends on the crate name's length and prefix
+            key=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+            case ${#key} in
+              1|2) prefix=${#key} ;;
+              3)   prefix=3/${key:0:1} ;;
+              *)   prefix=${key:0:2}/${key:2:2} ;;
+            esac
+            curl -fsSL --retry 3 "https://index.crates.io/$prefix/$key" | jq -ces --arg name "$name" --arg from "$from" --arg to "$to" '
+              map(select(.vers == $to)) | select(length == 1) | .[0].pubtime | select(fromdateiso8601)
+              | {ecosystem: "cargo", name: $name, from: $from, to: $to, published: .}
+            ' || { echo "::error::Could not read the publish time of $name $to" >&2; exit 1; }
+          done < "$plan" > "$RUNNER_TEMP/updates.jsonl"
+
+      - name: Preview the changes flutter pub upgrade would make
+        run: |
+          report="$RUNNER_TEMP/pub-outdated.json"
+          flutter pub outdated --show-all --json > "$report"
+
+          # A failed solve omits targets and looks like no updates. Require
+          # every locked package and a target for every direct dependency.
+          required=$(yq -o=json '((.dependencies // {}) + (.dev_dependencies // {})) | keys' pubspec.yaml)
+          locked=$(yq -o=json '.packages | to_entries | map([.key, .value.version])' pubspec.lock)
+          if ! jq -es --argjson required "$required" --argjson locked "$locked" '
+            select(length == 1) | .[0].packages | type == "array" and
+              ($locked - [.[] | [.package, .current.version]] == []) and
+              ($required - [.[] | select(.upgradable.version | strings | length > 0) | .package] == [])
+          ' "$report" > /dev/null; then
+            echo "::error::pub outdated did not report all locked versions and required targets"
+            exit 1
+          fi
+
+      - name: Apply the waiting period to pub updates
+        shell: bash # enables pipefail so pipeline failures stop the step
+        run: |
+          # pub has no waiting period, so use its target if published at least 3
+          # days ago, or fall back to the newest earlier qualifying release
+          cutoff=$(jq -n 'now - 3 * 86400')
+          jq -rs '.[0].packages[] | [.package, .current.version, .upgradable.version]
+            | select(.[1] and .[2] and .[1] != .[2]) | @tsv' "$RUNNER_TEMP/pub-outdated.json" |
+          while IFS=$'\t' read -r name from to; do
+            # pub.dev lists releases in ascending semantic-version order
+            curl -fsSL --retry 3 "https://pub.dev/api/packages/$name" |
+            jq -cs --arg name "$name" --arg from "$from" --arg to "$to" --argjson cutoff "$cutoff" '
+              def position($v): index($v) // error("Missing \($name) \($v) on pub.dev");
+              def old_enough:
+                .published | rtrimstr("Z") | split(".")
+                | (.[0] + "Z" | fromdateiso8601) + ("0." + (.[1] // "0") | tonumber) <= $cutoff;
+              def eligible: .retracted != true and old_enough;
+              def prerelease: test("^[^+]*-");
+
+              .[0].versions | map(.version) as $versions | ($versions | position($to)) as $target
+              | if (.[$target] | eligible) then .[$target] else
+                  ($versions | position($from)) as $locked
+                  | .[(if $locked < $target then $locked + 1 else 0 end):$target]
+                  | map(select(eligible)
+                        | select(($to | prerelease) or (.version | prerelease | not)))
+                  | last // empty
+                end
+              | {ecosystem: "pub", name: $name, from: $from, to: .version, published}
+            '
+          done > "$RUNNER_TEMP/pub-updates.jsonl"
+
+          # Merge and deduplicate Cargo and pub updates
+          jq -s 'unique_by(.ecosystem, .name, .from, .to)' \
+            "$RUNNER_TEMP/updates.jsonl" "$RUNNER_TEMP/pub-updates.jsonl" > updates.json
+
+      - name: Upload update list
+        uses: actions/upload-artifact@v7
+        with:
+          name: updates
+          path: updates.json
+          if-no-files-found: error
 
   licenses:
     runs-on: ubuntu-latest
