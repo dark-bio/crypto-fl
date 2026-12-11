@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.5
+
+- Wrap darkbio-crypto v0.21.5
+- Build with serde 1.0.228 and pin-project-lite 0.2.19, replacing yanked releases
+- Target Java 17 in the Android build and drop the Kotlin Gradle plugin so apps on Android Gradle plugin 9 can use built-in Kotlin
+- Fix Android source builds by removing the unsupported `buildMode` setting from the cargokit block
+- Update to Flutter 3.50.2, moving the example app to iOS 15 while keeping the plugin on iOS 13
+- Build the Android example with Gradle 9.9.3, Android Gradle plugin 9.5.3 and Kotlin 2.5.0
+
 ## 0.21.4
 
 - Wrap darkbio-crypto v0.21.4

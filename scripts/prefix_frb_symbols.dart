@@ -1,4 +1,5 @@
 #!/usr/bin/env dart
+
 // Patches FRB generated Dart code to use prefixed symbol lookups.
 // This avoids C symbol clashes when the app also uses flutter_rust_bridge.
 //

@@ -11,6 +11,3 @@ dependencies:
     sdk: flutter
   darkbio_crypto:
     path: ../
-
-flutter:
-  uses-material-design: true
