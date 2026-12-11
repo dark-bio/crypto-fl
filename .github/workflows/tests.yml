@@ -1,10 +1,17 @@
 name: tests
 
+# Analyzes the Dart code, checks the generated bindings and runs the Flutter
+# tests. It also lints the Rust library, builds its docs and packages the
+# native libraries.
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -16,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup Flutter with FVM
+      - name: Set up Flutter with FVM
         uses: kuhnroyal/flutter-fvm-config-action/setup@v3
         with:
           cache: true
@@ -32,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup Flutter with FVM
+      - name: Set up Flutter with FVM
         uses: kuhnroyal/flutter-fvm-config-action/setup@v3
         with:
           cache: true
@@ -82,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup Flutter with FVM
+      - name: Set up Flutter with FVM
         uses: kuhnroyal/flutter-fvm-config-action/setup@v3
         with:
           cache: true
