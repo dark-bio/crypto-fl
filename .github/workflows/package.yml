@@ -1,7 +1,12 @@
 name: package
 
+# Builds the native libraries for Android, iOS, macOS, Linux and Windows and
+# bundles them into the package for pub.dev.
 on:
   workflow_call:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -175,7 +180,7 @@ jobs:
           name: android-libs
           path: android/src/main/jniLibs
 
-      - name: Download iOS xcframework
+      - name: Download the iOS XCFramework
         uses: actions/download-artifact@v8
         with:
           name: ios-xcframework
@@ -199,10 +204,10 @@ jobs:
           name: windows-lib
           path: windows/libs
 
-      - name: Remove cargokit and rust source
+      - name: Remove the cargokit and rust directories
         run: rm -rf cargokit rust
 
-      - name: Extract version from pubspec
+      - name: Read the version from pubspec.yaml
         id: version
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //')
@@ -254,7 +259,7 @@ jobs:
           end
           EOF
 
-      - name: Patch Linux CMakeLists
+      - name: Patch the Linux CMakeLists.txt
         run: |
           cat > linux/CMakeLists.txt << 'EOF'
           cmake_minimum_required(VERSION 3.10)
@@ -266,7 +271,7 @@ jobs:
           )
           EOF
 
-      - name: Patch Windows CMakeLists
+      - name: Patch the Windows CMakeLists.txt
         run: |
           cat > windows/CMakeLists.txt << 'EOF'
           cmake_minimum_required(VERSION 3.14)
@@ -283,7 +288,7 @@ jobs:
           sed -i '/apply from:.*cargokit/d' android/build.gradle
           sed -i '/^cargokit {/,/^}/d' android/build.gradle
 
-      - name: Setup Flutter with FVM
+      - name: Set up Flutter with FVM
         uses: kuhnroyal/flutter-fvm-config-action/setup@v3
         with:
           cache: true

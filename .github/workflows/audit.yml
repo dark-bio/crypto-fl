@@ -1,5 +1,8 @@
 name: audit
 
+# Checks the locked Rust and Dart dependencies against the advisory databases
+# and the Rust licenses against the allowlist. It also lists the updates that
+# have been out for at least 3 days.
 on:
   push:
     branches: [ "main" ]
@@ -8,6 +11,9 @@ on:
   schedule:
     - cron: "17 19 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -23,7 +29,7 @@ jobs:
         run: cargo metadata --locked --format-version 1 > /dev/null
         working-directory: rust
 
-      - name: Setup Flutter with FVM
+      - name: Set up Flutter with FVM
         uses: kuhnroyal/flutter-fvm-config-action/setup@v3
         with:
           cache: true
@@ -134,7 +140,7 @@ jobs:
         working-directory: rust
         run: cargo metadata --locked --all-features --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json"
 
-      - name: Setup Flutter with FVM
+      - name: Set up Flutter with FVM
         uses: kuhnroyal/flutter-fvm-config-action/setup@v3
         with:
           cache: true
