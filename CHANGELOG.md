@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.7
+
+- Wrap darkbio-crypto v0.21.7
+- Raise the cbor minimum to 6.5.5
+- Require Dart 3.13 (shipped in Flutter 3.47), since cbor 6.5.5 needs it
+
 ## 0.21.6
 
 - Build with updated Rust dependencies, including ml-dsa 0.1.3, ml-kem 0.3.8 and hpke 0.15.3
