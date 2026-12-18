@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.6
+
+- Build with updated Rust dependencies, including ml-dsa 0.1.3, ml-kem 0.3.8 and hpke 0.15.3
+- Require Rust 1.89 to build the plugin from source, since ml-kem 0.3.8 and keccak 0.2.3 need it
+- Update to Flutter 3.50.3 and build the Android example with Gradle 9.9.4
+
 ## 0.21.5
 
 - Wrap darkbio-crypto v0.21.5
