@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.9
+
+- Build the native libraries with block-buffer 0.12.3
+
 ## 0.21.8
 
 - Build the native libraries with keccak 0.2.4 and cc 1.15.0
