@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.8
+
+- Build the native libraries with keccak 0.2.4 and cc 1.15.0
+- Raise the cbor minimum to 6.5.6
+
 ## 0.21.7
 
 - Wrap darkbio-crypto v0.21.7
