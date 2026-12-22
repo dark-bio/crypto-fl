@@ -57,7 +57,7 @@ jobs:
         run: dart run scripts/prefix_frb_symbols.dart
 
       - name: Format Dart code
-        run: dart format . --language-version=3.9
+        run: dart format lib test scripts example
 
       - name: Format Rust code
         run: cargo fmt --all
