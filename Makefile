@@ -1,7 +1,10 @@
 .PHONY: generate format version
 
+# Formats our own Dart code and the Rust crate. This skips the vendored
+# cargokit, whose build tool does not parse at the Dart version that
+# pubspec.yaml sets.
 format:
-	fvm dart format . --language-version=3.9
+	fvm dart format lib test scripts example
 	cargo fmt --all --manifest-path rust/Cargo.toml
 
 generate:

@@ -322,17 +322,15 @@ T verify<T>({
   required xdsa.PublicKey verifier,
   required Uint8List domain,
   int? maxDriftSecs,
-}) =>
-    _decode(
-          ffi.coseVerify(
-            msgToCheck: msgToCheck,
-            msgToAuth: _encode(msgToAuth),
-            verifier: verifier.inner,
-            domain: domain,
-            maxDriftSecs: _drift(maxDriftSecs),
-          ),
-        )
-        as T;
+}) => _decode(
+  ffi.coseVerify(
+    msgToCheck: msgToCheck,
+    msgToAuth: _encode(msgToAuth),
+    verifier: verifier.inner,
+    domain: domain,
+    maxDriftSecs: _drift(maxDriftSecs),
+  ),
+) as T;
 
 /// Verifies a COSE_Sign1 signature against an explicit reference time and
 /// returns the embedded payload.
@@ -355,18 +353,16 @@ T verifyAt<T>({
   required Uint8List domain,
   int? maxDriftSecs,
   required int now,
-}) =>
-    _decode(
-          ffi.coseVerifyAt(
-            msgToCheck: msgToCheck,
-            msgToAuth: _encode(msgToAuth),
-            verifier: verifier.inner,
-            domain: domain,
-            maxDriftSecs: _drift(maxDriftSecs),
-            now: now,
-          ),
-        )
-        as T;
+}) => _decode(
+  ffi.coseVerifyAt(
+    msgToCheck: msgToCheck,
+    msgToAuth: _encode(msgToAuth),
+    verifier: verifier.inner,
+    domain: domain,
+    maxDriftSecs: _drift(maxDriftSecs),
+    now: now,
+  ),
+) as T;
 
 /// Verifies a COSE_Sign1 signature with a detached payload.
 ///
@@ -633,18 +629,16 @@ T open<T>({
   required xdsa.PublicKey sender,
   required Uint8List domain,
   int? maxDriftSecs,
-}) =>
-    _decode(
-          ffi.coseOpen(
-            msgToOpen: msgToOpen,
-            msgToAuth: _encode(msgToAuth),
-            recipient: recipient.inner,
-            sender: sender.inner,
-            domain: domain,
-            maxDriftSecs: _drift(maxDriftSecs),
-          ),
-        )
-        as T;
+}) => _decode(
+  ffi.coseOpen(
+    msgToOpen: msgToOpen,
+    msgToAuth: _encode(msgToAuth),
+    recipient: recipient.inner,
+    sender: sender.inner,
+    domain: domain,
+    maxDriftSecs: _drift(maxDriftSecs),
+  ),
+) as T;
 
 /// Decrypts and verifies a sealed message against an explicit reference time.
 ///
@@ -668,16 +662,14 @@ T openAt<T>({
   required Uint8List domain,
   int? maxDriftSecs,
   required int now,
-}) =>
-    _decode(
-          ffi.coseOpenAt(
-            msgToOpen: msgToOpen,
-            msgToAuth: _encode(msgToAuth),
-            recipient: recipient.inner,
-            sender: sender.inner,
-            domain: domain,
-            maxDriftSecs: _drift(maxDriftSecs),
-            now: now,
-          ),
-        )
-        as T;
+}) => _decode(
+  ffi.coseOpenAt(
+    msgToOpen: msgToOpen,
+    msgToAuth: _encode(msgToAuth),
+    recipient: recipient.inner,
+    sender: sender.inner,
+    domain: domain,
+    maxDriftSecs: _drift(maxDriftSecs),
+    now: now,
+  ),
+) as T;
