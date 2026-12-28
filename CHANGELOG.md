@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.10
+
+- Wrap darkbio-crypto v0.21.10
+- Build the native libraries with updated Rust dependencies, including cipher 0.5.3, thiserror 2.0.24 and tokio 1.55.0
+- Raise the cbor minimum to 6.5.7
+- Update to Flutter 3.50.4
+
 ## 0.21.9
 
 - Build the native libraries with block-buffer 0.12.3
